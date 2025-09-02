@@ -1,103 +1,239 @@
-import Image from "next/image";
+"use client";
+import axios from "axios";
+import { useEffect, useState } from "react";
+import Footer from "./_Components/Footer";
+import Header from "./_Components/Header";
+import Link from "next/link";
+
+interface ProductProps {
+  id: number;
+  name: string;
+  description?: string;
+  price: number;
+  sale_price?: string;
+  stock_quantity?: number;
+  category: {
+    id: number;
+    name: string;
+  };
+  images?: string[];
+  is_active?: boolean;
+}
 
 export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+  const [products, setProducts] = useState<ProductProps[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const url = "http://127.0.0.1:8000/api/products";
+  const baseImageUrl = "http://127.0.0.1:8000/storage/"; 
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        setLoading(true);
+        const response = await axios.get(url);
+        console.log("Full response:", response.data);
+        
+        let productsData;
+        if (response.data.data && response.data.data.data && Array.isArray(response.data.data.data)) {
+          productsData = response.data.data.data;
+        } else if (response.data.data && Array.isArray(response.data.data)) {
+          productsData = response.data.data;
+        } else if (Array.isArray(response.data)) {
+          productsData = response.data;
+        } else if (response.data.items && Array.isArray(response.data.items)) {
+          productsData = response.data.items;
+        } else {
+          throw new Error("Items data is not in expected format");
+        }
+        
+        setProducts(productsData);
+      } catch (error) {
+        console.error("Error fetching data:", error);
+        if (axios.isAxiosError(error)) {
+          setError(`Failed to fetch items: ${error.message}`);
+        } else {
+          setError("Failed to fetch items: Unknown error");
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, []);
+
+  const getImageUrl = (imagePath: string) => {
+    if (imagePath.startsWith('http')) {
+      return imagePath; // Already a full URL
+    }
+    return `${baseImageUrl}${imagePath}`;
+  };
+
+  const formatPrice = (price: number | string, salePrice?: string) => {
+    const regularPrice = typeof price === 'string' ? parseFloat(price) : price;
+    const sale = salePrice ? parseFloat(salePrice) : null;
+    
+    if (sale && sale < regularPrice) {
+      return {
+        current: sale,
+        original: regularPrice,
+        onSale: true
+      };
+    }
+    
+    return {
+      current: regularPrice,
+      original: null,
+      onSale: false
+    };
+  };
+
+  // Group products by category
+  const groupProductsByCategory = (products: ProductProps[]) => {
+    const grouped = products.reduce((acc, product) => {
+      const categoryName = product.category.name;
+      if (!acc[categoryName]) {
+        acc[categoryName] = [];
+      }
+      acc[categoryName].push(product);
+      return acc;
+    }, {} as Record<string, ProductProps[]>);
+    
+    return grouped;
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex flex-col">
+        <Header cartItemCount={0} />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center text-lg text-gray-600">Loading items...</div>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex flex-col">
+        <Header cartItemCount={0} />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center text-lg text-red-600">Error: {error}</div>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (!Array.isArray(products)) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex flex-col">
+        <Header cartItemCount={0} />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center text-lg text-red-600">Error: Items data is not in the correct format</div>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  const groupedProducts = groupProductsByCategory(products);
+
+  return (
+    <div className="min-h-screen bg-gray-50 flex flex-col">
+      <Header cartItemCount={0} />
+
+      <main className="flex-1 py-8">
+        <div className="max-w-6xl mx-auto px-4 md:px-8">
+          <div className="flex justify-between items-center mb-8">
+            <h1 className="text-3xl font-bold text-gray-800">Latest Drops</h1>
+            <span className="text-blue-600 hover:text-blue-800 cursor-pointer font-medium">
+              <Link href="/store" className=" hover:text-blue-800">View all</Link></span>
+              
+          </div>
+        
+          {products.length === 0 ? (
+            <p className="text-center text-gray-600 text-lg">No items found</p>
+          ) : (
+            <div className="space-y-12">
+              {Object.entries(groupedProducts).map(([categoryName, categoryProducts]) => (
+                <div key={categoryName}>
+                  {/* Category Title */}
+                  <h2 className="text-2xl font-bold text-gray-800 mb-6 pb-2 border-b-2 border-blue-600">
+                    {categoryName}
+                  </h2>
+                  
+                  {/* Products Grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+                    {categoryProducts.map((item) => {
+                      const priceInfo = formatPrice(item.price, item.sale_price);
+                      
+                      return (
+                        <div key={item.id} className="bg-white rounded-lg overflow-hidden shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-200">
+                          {item.images && item.images.length > 0 && (
+                            <div className="relative">
+                              <img
+                                src={getImageUrl(item.images[0])}
+                                alt={item.name}
+                                className="w-full h-48 object-cover"
+                                onError={(e) => {
+                                  // Fallback for broken images
+                                  e.currentTarget.src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjNmNGY2Ii8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNCIgZmlsbD0iIzZiNzI4MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPk5vIEltYWdlPC90ZXh0Pjwvc3ZnPg==';
+                                }}
+                              />
+                              {priceInfo.onSale && (
+                                <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded text-sm font-bold">
+                                  SALE
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          
+                          <div className="p-6">
+                            <h3 className="text-xl font-semibold text-gray-800 mb-2">{item.name}</h3>
+                            
+                            {item.description && (
+                              <p className="text-gray-600 text-sm mb-4 line-clamp-2">
+                                {item.description}
+                              </p>
+                            )}
+                            
+                            <div className="flex justify-between items-center">
+                              <div className="flex items-center gap-2">
+                                {priceInfo.onSale ? (
+                                  <>
+                                    <span className="text-lg font-bold text-green-600">
+                                      ${priceInfo.current}
+                                    </span>
+                                    <span className="text-sm text-gray-500 line-through">
+                                      ${priceInfo.original}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span className="text-lg font-bold text-gray-800">
+                                    ${priceInfo.current}
+                                  </span>
+                                )}
+                              </div>
+                              
+                              <button className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors duration-200 text-sm font-medium">
+                                Add to Cart
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+
+      <Footer />
     </div>
   );
 }
